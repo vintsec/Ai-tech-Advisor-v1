@@ -5,6 +5,7 @@ interface Env {
   CF_ACCOUNT_ID?: string;
   CF_GATEWAY_ID?: string;
   CF_AIG_TOKEN?: string;
+  CF_API_TOKEN?: string;
   CF_MODEL?: string;
   AI?: any;
 }
@@ -97,7 +98,14 @@ export default {
 
       const accountId = env.CF_ACCOUNT_ID || 'demo-account';
       const gatewayId = env.CF_GATEWAY_ID || 'demo-gateway';
-      const aigToken = env.CF_AIG_TOKEN || '';
+      const gatewayToken = env.CF_AIG_TOKEN || env.CF_API_TOKEN;
+
+      if (!gatewayToken) {
+        return new Response(JSON.stringify({ error: 'Missing Cloudflare AI Gateway token: CF_AIG_TOKEN or CF_API_TOKEN is not set.' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
 
       const gatewayUrl = `https://gateway.ai.cloudflare.com/v1/${accountId}/${gatewayId}/compat/chat/completions`;
 
@@ -112,11 +120,9 @@ export default {
 
           const headers: Record<string, string> = {
             'Content-Type': 'application/json',
+            'cf-aig-authorization': `Bearer ${gatewayToken}`,
+            'cf-aig-metadata': JSON.stringify({ project: 'ai-tech-stack-advisor' }),
           };
-          if (aigToken) {
-            headers['cf-aig-authorization'] = `Bearer ${aigToken}`;
-          }
-          headers['cf-aig-metadata'] = JSON.stringify({ project: 'ai-tech-stack-advisor' });
 
           const aiRes = await fetch(gatewayUrl, {
             method: 'POST',
