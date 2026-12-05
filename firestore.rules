@@ -1,0 +1,68 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Static verified-email check runs first before any DB lookup (Denial-of-Wallet guard)
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          request.auth.token.email == 'vinay.wagaralkar@gmail.com' &&
+          request.auth.token.email_verified == true
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprint (synchronized verbatim with firebase-blueprint.json)
+    function isValidUserQuery(data) {
+      return data.keys().hasAll(['queryText', 'source', 'charCount', 'sessionId', 'createdAt']) &&
+        data.keys().hasOnly(['queryText', 'source', 'charCount', 'sessionId', 'createdAt']) &&
+        data.queryText is string &&
+        data.queryText.size() >= 1 &&
+        data.queryText.size() <= 4000 &&
+        data.source is string &&
+        data.source.size() <= 32 &&
+        data.source in ['custom', 'starter_prompt', 'example_scenario'] &&
+        data.charCount is number &&
+        data.charCount == data.queryText.size() &&
+        data.sessionId is string &&
+        data.sessionId.size() >= 8 &&
+        data.sessionId.size() <= 64 &&
+        data.sessionId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp;
+    }
+
+    // 4. User Queries Collection (Append-only query log without AI answers; Admin-only reads & cleanup)
+    match /user_queries/{queryId} {
+      allow create: if isValidId(queryId) && isValidUserQuery(incoming());
+      allow get: if isSignedIn() && isValidId(queryId) && isAdmin();
+      allow list: if isSignedIn() && isAdmin();
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(queryId) && isAdmin();
+    }
+
+    // 5. Admins Registry (Out-of-band managed; client mutations and listing forbidden)
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

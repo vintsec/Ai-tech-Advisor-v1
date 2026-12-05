@@ -1,0 +1,67 @@
+{
+  "entities": {
+    "UserQuery": {
+      "title": "UserQuery",
+      "description": "A user-submitted prompt sent to the AI Tech Stack Advisor, stored strictly without the AI answer for later analysis.",
+      "type": "object",
+      "properties": {
+        "queryText": {
+          "type": "string",
+          "description": "The exact text of the user query submitted to the advisor.",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "source": {
+          "type": "string",
+          "description": "How the query was initiated in the UI.",
+          "enum": ["custom", "starter_prompt", "example_scenario"],
+          "maxLength": 32
+        },
+        "charCount": {
+          "type": "integer",
+          "description": "Character length of queryText for quick analytics."
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "Anonymous client-generated session identifier grouping queries within a browser session.",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recorded when the query was submitted."
+        }
+      },
+      "required": ["queryText", "source", "charCount", "sessionId", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted administrator marker document granting read/analysis access to stored user queries.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/user_queries/{queryId}": {
+      "schema": { "$ref": "#/entities/UserQuery" },
+      "description": "Append-only collection of user queries submitted to the AI Tech Stack Advisor (never stores AI responses). Readable and deletable only by verified admins."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Registry of additional admin user UIDs managed out-of-band. Client writes are forbidden."
+    }
+  }
+}
