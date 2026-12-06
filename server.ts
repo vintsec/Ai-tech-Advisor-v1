@@ -218,6 +218,7 @@ async function createServer() {
             contents,
             config: {
               systemInstruction: TECH_ADVISOR_SYSTEM_INSTRUCTION,
+              maxOutputTokens: 8192,
               ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
             },
           });

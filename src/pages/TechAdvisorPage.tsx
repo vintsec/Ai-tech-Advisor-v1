@@ -288,10 +288,12 @@ export const TechAdvisorPage: React.FC = () => {
             }
             try {
               const parsed = JSON.parse(payload);
+              const choice = parsed.choices?.[0];
+              const delta = choice?.delta || {};
               const deltaText =
-                parsed.choices?.[0]?.delta?.content ||
+                delta.content ||
                 parsed.text ||
-                parsed.choices?.[0]?.message?.content ||
+                choice?.message?.content ||
                 '';
               if (parsed.error) {
                 setError(parsed.error);

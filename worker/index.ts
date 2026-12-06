@@ -81,10 +81,20 @@ export default {
 
       const formattedMessages = [
         { role: 'system', content: SYSTEM_INSTRUCTION },
-        ...messages.map((m: any) => ({
-          role: m.role === 'model' ? 'assistant' : 'user',
-          content: typeof m.text === 'string' ? m.text : (m.content || ''),
-        })),
+        ...messages
+          .filter((m: any) => {
+            if (m.role === 'model' || m.role === 'assistant') {
+              const txt = typeof m.text === 'string' ? m.text : (m.content || '');
+              if (!txt || txt.length < 5 || txt.includes('Could not reach') || txt.includes('Error')) {
+                return false;
+              }
+            }
+            return true;
+          })
+          .map((m: any) => ({
+            role: m.role === 'model' ? 'assistant' : 'user',
+            content: typeof m.text === 'string' ? m.text : (m.content || ''),
+          })),
       ];
 
       const models = [
@@ -116,6 +126,7 @@ export default {
             model,
             messages: formattedMessages,
             stream: true,
+            max_tokens: 8192,
           };
 
           const headers: Record<string, string> = {
