@@ -12,9 +12,13 @@ export default function App() {
   // Crisp light mode by default (Dark mode: Off)
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(DARK_STORAGE_KEY) === 'true';
+      const saved = localStorage.getItem(DARK_STORAGE_KEY);
+      if (saved !== null) {
+        return saved === 'true';
+      }
+      return true; // Dark mode enabled by default for first-time visitors
     } catch {
-      return false;
+      return true;
     }
   });
 
