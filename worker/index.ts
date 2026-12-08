@@ -2,11 +2,28 @@ interface Env {
   ASSETS: {
     fetch(request: Request): Promise<Response>;
   };
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  CLOUDFLARE_GATEWAY_ID?: string;
+  CLOUDFLARE_AI_GATEWAY_TOKEN?: string;
   CF_ACCOUNT_ID?: string;
   CF_GATEWAY_ID?: string;
   CF_AIG_TOKEN?: string;
   CF_API_TOKEN?: string;
   CF_MODEL?: string;
+
+  NVIDIA_API_KEY?: string;
+  NVIDIA_MODEL?: string;
+  OPENAI_API_KEY?: string;
+  OPENAI_MODEL?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  GROQ_API_KEY?: string;
+  GROQ_MODEL?: string;
+  MISTRAL_API_KEY?: string;
+  MISTRAL_MODEL?: string;
+  OPENROUTER_API_KEY?: string;
+  OPENROUTER_MODEL?: string;
+
   AI?: any;
 }
 
@@ -42,6 +59,15 @@ Strict Negative Constraints:
 - Keep the closing 100% focused on what the user can explore next inside this chat interface.
 - Be opinionated, practical, and candid—steer users away from over-engineering early on.
 - Use clean Markdown headings, compact tables, and bold bullet points for instant readability, keeping responses under 2,000 tokens.`;
+
+interface ProviderTarget {
+  name: string;
+  provider: string;
+  model: string;
+  apiKey?: string;
+  endpoint: string;
+  format: 'openai' | 'gemini';
+}
 
 export default {
   async fetch(request: Request, env: Env, _ctx: any): Promise<Response> {
@@ -97,8 +123,94 @@ export default {
           })),
       ];
 
-      const models = [
-        env.CF_MODEL || 'custom/my-auto',
+      const accountId = env.CLOUDFLARE_ACCOUNT_ID || env.CF_ACCOUNT_ID || 'demo-account';
+      const gatewayId = env.CLOUDFLARE_GATEWAY_ID || env.CF_GATEWAY_ID || 'demo-gateway';
+      const gatewayToken = env.CLOUDFLARE_AI_GATEWAY_TOKEN || env.CF_AIG_TOKEN || env.CF_API_TOKEN;
+
+      const gatewayRoot = `https://gateway.ai.cloudflare.com/v1/${accountId}/${gatewayId}`;
+
+      // Build fallback targets dynamically based on environment configuration
+      const targets: ProviderTarget[] = [];
+
+      // 1. Primary AI Gateway Custom / Default target
+      const primaryModel = env.CF_MODEL || 'custom/my-auto';
+      targets.push({
+        name: 'gateway-auto',
+        provider: 'cloudflare-gateway',
+        model: primaryModel,
+        endpoint: `${gatewayRoot}/compat/chat/completions`,
+        format: 'openai',
+      });
+
+      // 2. Optional Provider targets
+      if (env.NVIDIA_API_KEY && env.NVIDIA_MODEL) {
+        targets.push({
+          name: 'nvidia',
+          provider: 'nvidia',
+          model: env.NVIDIA_MODEL,
+          apiKey: env.NVIDIA_API_KEY,
+          endpoint: `${gatewayRoot}/custom-nvidia/v1/chat/completions`,
+          format: 'openai',
+        });
+      }
+
+      if (env.OPENAI_API_KEY && env.OPENAI_MODEL) {
+        targets.push({
+          name: 'openai',
+          provider: 'openai',
+          model: env.OPENAI_MODEL,
+          apiKey: env.OPENAI_API_KEY,
+          endpoint: `${gatewayRoot}/openai/v1/chat/completions`,
+          format: 'openai',
+        });
+      }
+
+      if (env.GEMINI_API_KEY && env.GEMINI_MODEL) {
+        targets.push({
+          name: 'google-ai-studio',
+          provider: 'google-ai-studio',
+          model: env.GEMINI_MODEL,
+          apiKey: env.GEMINI_API_KEY,
+          endpoint: `${gatewayRoot}/google-ai-studio/v1beta/models/${env.GEMINI_MODEL}:generateContent`,
+          format: 'gemini',
+        });
+      }
+
+      if (env.GROQ_API_KEY && env.GROQ_MODEL) {
+        targets.push({
+          name: 'groq',
+          provider: 'groq',
+          model: env.GROQ_MODEL,
+          apiKey: env.GROQ_API_KEY,
+          endpoint: `${gatewayRoot}/groq/openai/v1/chat/completions`,
+          format: 'openai',
+        });
+      }
+
+      if (env.MISTRAL_API_KEY && env.MISTRAL_MODEL) {
+        targets.push({
+          name: 'mistral',
+          provider: 'mistral',
+          model: env.MISTRAL_MODEL,
+          apiKey: env.MISTRAL_API_KEY,
+          endpoint: `${gatewayRoot}/mistral/v1/chat/completions`,
+          format: 'openai',
+        });
+      }
+
+      if (env.OPENROUTER_API_KEY && env.OPENROUTER_MODEL) {
+        targets.push({
+          name: 'openrouter',
+          provider: 'openrouter',
+          model: env.OPENROUTER_MODEL,
+          apiKey: env.OPENROUTER_API_KEY,
+          endpoint: `${gatewayRoot}/openrouter/v1/chat/completions`,
+          format: 'openai',
+        });
+      }
+
+      // Add built-in robust fallbacks if not already covered
+      const fallbackModels = [
         'google-ai-studio/gemini-2.5-flash',
         'groq/llama-3.3-70b-versatile',
         'custom-nvidia/nvidia/nemotron-3-ultra-550b-a55b',
@@ -106,58 +218,113 @@ export default {
         'openrouter/openrouter/free',
       ];
 
-      const accountId = env.CF_ACCOUNT_ID || 'demo-account';
-      const gatewayId = env.CF_GATEWAY_ID || 'demo-gateway';
-      const gatewayToken = env.CF_AIG_TOKEN || env.CF_API_TOKEN;
-
-      if (!gatewayToken) {
-        return new Response(JSON.stringify({ error: 'Missing Cloudflare AI Gateway token: CF_AIG_TOKEN or CF_API_TOKEN is not set.' }), {
-          status: 500,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-
-      const gatewayUrl = `https://gateway.ai.cloudflare.com/v1/${accountId}/${gatewayId}/compat/chat/completions`;
-
-      let lastError = 'All AI fallback models failed.';
-      for (const model of models) {
-        try {
-          const payload = {
-            model,
-            messages: formattedMessages,
-            stream: true,
-            max_tokens: 8192,
-          };
-
-          const headers: Record<string, string> = {
-            'Content-Type': 'application/json',
-            'cf-aig-authorization': `Bearer ${gatewayToken}`,
-            'cf-aig-metadata': JSON.stringify({ project: 'ai-tech-stack-advisor' }),
-          };
-
-          const aiRes = await fetch(gatewayUrl, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(payload),
+      for (const fm of fallbackModels) {
+        if (!targets.some((t) => t.model === fm)) {
+          targets.push({
+            name: `fallback-${fm.split('/')[0]}`,
+            provider: fm.split('/')[0],
+            model: fm,
+            endpoint: `${gatewayRoot}/compat/chat/completions`,
+            format: 'openai',
           });
-
-          if (!aiRes.ok) {
-            const errText = await aiRes.text().catch(() => '');
-            lastError = `Model ${model} returned status ${aiRes.status}: ${errText}`;
-            continue;
-          }
-
-          // Return successful streaming response from Cloudflare AI Gateway
-          return aiRes;
-        } catch (err) {
-          lastError = `Model ${model} network error: ${err instanceof Error ? err.message : String(err)}`;
         }
       }
 
-      return new Response(JSON.stringify({ error: lastError }), {
-        status: 502,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      const attemptFailures: Array<{ target: string; status?: number; error: string; latencyMs: number }> = [];
+
+      for (const target of targets) {
+        const attemptId = `aig_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+        const startTime = Date.now();
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 25000);
+
+        try {
+          let requestBody: any;
+          if (target.format === 'gemini') {
+            const userContents = formattedMessages
+              .filter((m) => m.role !== 'system')
+              .map((m) => ({
+                role: m.role === 'assistant' ? 'model' : 'user',
+                parts: [{ text: m.content }],
+              }));
+            requestBody = {
+              contents: userContents,
+              systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+              generationConfig: {
+                maxOutputTokens: 8192,
+                temperature: 0.7,
+              },
+            };
+          } else {
+            requestBody = {
+              model: target.model,
+              messages: formattedMessages,
+              max_tokens: 8192,
+              temperature: 0.7,
+              stream: true,
+            };
+          }
+
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            'cf-aig-collect-log': 'true',
+            'cf-aig-event-id': attemptId,
+            'cf-aig-metadata': JSON.stringify({ app: 'ai-tech-stack-advisor', provider: target.provider, model: target.model }),
+            'cf-aig-request-timeout': '25000',
+          };
+
+          if (gatewayToken) {
+            headers['cf-aig-authorization'] = `Bearer ${gatewayToken}`;
+          }
+          if (target.apiKey) {
+            headers['Authorization'] = `Bearer ${target.apiKey}`;
+          }
+
+          const aiRes = await fetch(target.endpoint, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(requestBody),
+            signal: controller.signal,
+          });
+
+          clearTimeout(timeoutId);
+          const latencyMs = Date.now() - startTime;
+
+          if (!aiRes.ok) {
+            const errText = await aiRes.text().catch(() => '');
+            attemptFailures.push({
+              target: `${target.provider}:${target.model}`,
+              status: aiRes.status,
+              error: errText.slice(0, 300),
+              latencyMs,
+            });
+            continue;
+          }
+
+          // Successful response streaming back
+          return aiRes;
+        } catch (err) {
+          clearTimeout(timeoutId);
+          const latencyMs = Date.now() - startTime;
+          const errMsg = err instanceof Error ? err.message : String(err);
+          attemptFailures.push({
+            target: `${target.provider}:${target.model}`,
+            error: errMsg,
+            latencyMs,
+          });
+        }
+      }
+
+      return new Response(
+        JSON.stringify({
+          error: 'All AI Gateway multi-provider fallback targets failed.',
+          attempts: attemptFailures,
+        }),
+        {
+          status: 502,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
     }
 
     // Fall back to static assets for non-API routes
