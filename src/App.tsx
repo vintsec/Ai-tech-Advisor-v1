@@ -2,14 +2,12 @@ import { useEffect, useState } from 'react';
 import { TopHeader } from './components/TopHeader';
 import { SiteFooter } from './components/SiteFooter';
 import { TechAdvisorPage } from './pages/TechAdvisorPage';
-import { QueryAnalyticsModal } from './components/QueryAnalyticsModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 const DARK_STORAGE_KEY = 'dev_pref_dark_mode';
 const A11Y_STORAGE_KEY = 'dev_pref_a11y_mode';
 
 export default function App() {
-  // Crisp light mode by default (Dark mode: Off)
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(DARK_STORAGE_KEY);
@@ -29,8 +27,6 @@ export default function App() {
       return false;
     }
   });
-
-  const [analyticsOpen, setAnalyticsOpen] = useState<boolean>(false);
 
   // Apply Dark Mode class on <html>
   useEffect(() => {
@@ -60,7 +56,6 @@ export default function App() {
           onToggleDarkMode={() => setDarkMode((prev) => !prev)}
           a11yMode={a11yMode}
           onToggleA11yMode={() => setA11yMode((prev) => !prev)}
-          onOpenAnalytics={() => setAnalyticsOpen(true)}
         />
 
         <main className="flex-1">
@@ -68,11 +63,6 @@ export default function App() {
         </main>
 
         <SiteFooter />
-
-        <QueryAnalyticsModal
-          open={analyticsOpen}
-          onClose={() => setAnalyticsOpen(false)}
-        />
       </div>
     </ErrorBoundary>
   );

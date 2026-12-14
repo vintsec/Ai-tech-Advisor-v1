@@ -1,6 +1,6 @@
 {
-  "name": "Remix { DEV } _ | AI Tech Stack Advisor \u0026 Engineering Consultancy",
-  "description": "Pragmatic technical consultancy and interactive AI tools suite featuring the live AI Tech Stack Advisor, ROI \u0026 runway calculators, and developer utilities.",
+  "name": "Stack Advisor | AI Tech Stack Advisor \u0026 Engineering Consultancy",
+  "description": "Pragmatic technical consultancy and interactive AI tools suite featuring live Stack Advisor, ROI \u0026 runway calculators, and developer utilities.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

@@ -134,6 +134,8 @@ export function getOrCreateSessionId(): string {
   }
 }
 
+const QUOTA_EXCEEDED_KEY = 'dev_firestore_quota_exceeded';
+
 /**
  * Persists strictly the user's query (never the AI answer) to Firestore.
  * Programmatically enforces firebase-blueprint.json schema boundaries before write.
@@ -142,6 +144,14 @@ export async function logUserQuery(
   rawQueryText: string,
   source: QuerySource
 ): Promise<void> {
+  try {
+    if (localStorage.getItem(QUOTA_EXCEEDED_KEY) === 'true') {
+      return;
+    }
+  } catch {
+    // ignore
+  }
+
   const sanitized = rawQueryText.trim().slice(0, MAX_QUERY_LENGTH);
   if (sanitized.length === 0) return;
 
@@ -159,6 +169,19 @@ export async function logUserQuery(
       createdAt: serverTimestamp(),
     });
   } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('quota') || msg.includes('resource-exhausted') || msg.includes('Free daily write units')) {
+      try {
+        localStorage.setItem(QUOTA_EXCEEDED_KEY, 'true');
+      } catch {
+        // ignore
+      }
+      console.warn(
+        'Firestore quota exceeded. Free daily write quota reached. Further Firestore writes are disabled. Upgrade your database at:',
+        'https://console.firebase.google.com/project/athletic-shade-bg33w/firestore/databases/ai-studio-remixdevaitechst-24ad90dd-0f6c-4606-bb3b-6e24a0bf2a60/data?openUpgradeDialog=true'
+      );
+      return;
+    }
     handleFirestoreError(error, OperationType.CREATE, USER_QUERIES_COLLECTION);
   }
 }
